@@ -1,11 +1,16 @@
 using UnityEngine;
 using System;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
 
 public class DialMechanic : MonoBehaviour
 {
-    [SerializeField] private float rotationSpeed = 250f;
+    [SerializeField] private float rotationSpeed = 120f;
     [Range(0.05f,0.5f)]
-    [SerializeField] private float successZoneSize = 0.15f;
+    [SerializeField] private float successZoneSize = 0.2f;
+    [SerializeField] private bool infiniteTries = true;
+    [SerializeField] private bool resetNeedleOnStart = false;
 
     public bool IsActive { get; private set; }
     public float CurrentAngle { get; private set; }
@@ -17,20 +22,31 @@ public class DialMechanic : MonoBehaviour
     public event Action OnDialStarted;
     public event Action<bool> OnDialCompleted;
 
+    private float angleTraveled;
+    private float failAngleThreshold;
+
     private void Update()
     {
         if (!IsActive) return;
 
-        CurrentAngle += rotationSpeed * Time.deltaTime;
+        float delta = rotationSpeed * Time.deltaTime;
+        CurrentAngle = (CurrentAngle + delta) % 360f;
+        angleTraveled += delta;
 
-        if (Input.GetKeyDown(RequiredKey))
+        if (WasKeyPressedThisFrame(RequiredKey))
         {
-            bool isSuccess = CurrentAngle >= TargetStartAngle && CurrentAngle <= TargetEndAngle;
-            FinishDial(isSuccess);
-            return;
+            float zoneAngleSpan = successZoneSize * 360f;
+            float offsetFromStart = (CurrentAngle - TargetStartAngle + 360f) % 360f;
+            bool isSuccess = offsetFromStart <= zoneAngleSpan;
+
+            if (isSuccess || !infiniteTries)
+            {
+                FinishDial(isSuccess);
+                return;
+            }
         }
 
-        if (CurrentAngle > TargetEndAngle)
+        if (!infiniteTries && angleTraveled > failAngleThreshold)
         {
             FinishDial(false);
         }
@@ -39,11 +55,20 @@ public class DialMechanic : MonoBehaviour
     public void StartDial(KeyCode keyToPress)
     {
         RequiredKey = keyToPress;
-        CurrentAngle = 0f;
+        if (resetNeedleOnStart)
+        {
+            CurrentAngle = 0f;
+        }
 
         float zoneAngleSpan = successZoneSize * 360f;
-        TargetStartAngle = UnityEngine.Random.Range(90f, 340f - zoneAngleSpan);
-        TargetEndAngle = TargetStartAngle + zoneAngleSpan;
+        float minLead = 90f;
+        float maxLead = Mathf.Max(minLead, 340f - zoneAngleSpan);
+        float leadAngle = UnityEngine.Random.Range(minLead, maxLead);
+
+        TargetStartAngle = (CurrentAngle + leadAngle) % 360f;
+        TargetEndAngle = (TargetStartAngle + zoneAngleSpan) % 360f;
+        angleTraveled = 0f;
+        failAngleThreshold = leadAngle + zoneAngleSpan;
 
         IsActive = true;
         OnDialStarted?.Invoke();
@@ -53,5 +78,23 @@ public class DialMechanic : MonoBehaviour
     {
         IsActive = false;
         OnDialCompleted?.Invoke(success);
+    }
+
+    private static bool WasKeyPressedThisFrame(KeyCode key)
+    {
+#if ENABLE_INPUT_SYSTEM
+        if (Keyboard.current == null) return false;
+        return key switch
+        {
+            KeyCode.UpArrow => Keyboard.current.upArrowKey.wasPressedThisFrame,
+            KeyCode.DownArrow => Keyboard.current.downArrowKey.wasPressedThisFrame,
+            KeyCode.LeftArrow => Keyboard.current.leftArrowKey.wasPressedThisFrame,
+            KeyCode.RightArrow => Keyboard.current.rightArrowKey.wasPressedThisFrame,
+            KeyCode.Space => Keyboard.current.spaceKey.wasPressedThisFrame,
+            _ => false
+        };
+#else
+        return Input.GetKeyDown(key);
+#endif
     }
 }
