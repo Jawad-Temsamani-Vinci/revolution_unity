@@ -14,6 +14,8 @@ public static class MapSceneBuilder
 {
     const string ScenePath = "Assets/Scenes/Map.unity";
     const string ArtFolder = "Assets/Art/Map";
+    const string PrefabFolder = "Assets/Prefabs/Map";
+    const string LevelNodePrefabPath = "Assets/LevelNodes/Prefabs/LevelNode.prefab"; // fait par le collègue
 
     // Limites de la zone jouable (l'île)
     static readonly Vector2 IslandMin = new Vector2(-19f, -11f);
@@ -58,8 +60,10 @@ public static class MapSceneBuilder
 
         Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-        // --- Décor ---
+        // --- Map (tout le décor + les boules de niveaux) -> deviendra Map.prefab ---
+        Transform mapRoot = new GameObject("Map").transform;
         Transform decor = new GameObject("Decor").transform;
+        decor.SetParent(mapRoot);
         Vector2 islandCenter = (IslandMin + IslandMax) / 2f;
         Vector2 islandSize = IslandMax - IslandMin;
 
@@ -109,13 +113,30 @@ public static class MapSceneBuilder
         Wall(walls, "WallBottom", new Vector2(islandCenter.x, IslandMin.y - 0.5f), new Vector2(islandSize.x + 2f, 1f));
         Wall(walls, "WallTop", new Vector2(islandCenter.x, IslandMax.y + 0.5f), new Vector2(islandSize.x + 2f, 1f));
 
-        // --- Emplacements des niveaux (à remplacer par le prefab LevelNode du collègue) ---
-        Transform spots = new GameObject("LevelSpots").transform;
+        // --- Boules de niveaux (prefab LevelNode du collègue) ---
+        Transform nodes = new GameObject("LevelNodes").transform;
+        nodes.SetParent(mapRoot);
+        var levelNodePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(LevelNodePrefabPath);
         for (int i = 0; i < LevelSpots.Length; i++)
         {
-            GameObject spot = Sprite(spots, $"LevelSpot_{i + 1} (remplacer par LevelNode)", circle, SpotColor,
-                LevelSpots[i], Vector2.one * 2.2f, -10);
-            Label(spot.transform, (i + 1).ToString());
+            int level = i + 1;
+            if (levelNodePrefab != null)
+            {
+                var node = (GameObject)PrefabUtility.InstantiatePrefab(levelNodePrefab, nodes);
+                node.name = "LevelNode_" + level;
+                node.transform.position = LevelSpots[i];
+                var nodeComp = node.GetComponent<LevelNode>();
+                var nodeSO = new SerializedObject(nodeComp);
+                nodeSO.FindProperty("levelNumber").intValue = level;
+                nodeSO.ApplyModifiedPropertiesWithoutUndo();
+            }
+            else
+            {
+                // Secours si le prefab n'existe pas : simple cercle numéroté
+                Debug.LogWarning("[MapSceneBuilder] Prefab LevelNode introuvable : " + LevelNodePrefabPath);
+                GameObject spot = Sprite(nodes, $"LevelSpot_{level}", circle, SpotColor, LevelSpots[i], Vector2.one * 2.2f, -10);
+                Label(spot.transform, level.ToString());
+            }
         }
 
         GameObject start = Sprite(decor, "Start", square, new Color(0.55f, 0.35f, 0.2f), StartPos, new Vector2(1.6f, 1.2f), -12);
@@ -132,6 +153,11 @@ public static class MapSceneBuilder
         body.sleepMode = RigidbodySleepMode2D.NeverSleep;
         player.AddComponent<BoxCollider2D>();
         player.AddComponent<MapPlayer>();
+
+        // --- Prefabs : la map et le joueur deviennent réutilisables ---
+        EnsureFolder(PrefabFolder);
+        PrefabUtility.SaveAsPrefabAssetAndConnect(mapRoot.gameObject, $"{PrefabFolder}/Map.prefab", InteractionMode.AutomatedAction);
+        PrefabUtility.SaveAsPrefabAssetAndConnect(player, $"{PrefabFolder}/MapPlayer.prefab", InteractionMode.AutomatedAction);
 
         // --- Caméra ---
         var camGO = new GameObject("Main Camera") { tag = "MainCamera" };
@@ -170,6 +196,14 @@ public static class MapSceneBuilder
         sr.color = color;
         sr.sortingOrder = order;
         return go;
+    }
+
+    static void EnsureFolder(string path)
+    {
+        if (AssetDatabase.IsValidFolder(path)) return;
+        string parent = Path.GetDirectoryName(path).Replace('\\', '/');
+        EnsureFolder(parent);
+        AssetDatabase.CreateFolder(parent, Path.GetFileName(path));
     }
 
     static void Wall(Transform parent, string name, Vector2 pos, Vector2 size)
