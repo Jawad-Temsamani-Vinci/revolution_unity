@@ -1,5 +1,6 @@
 using UnityEngine;
 using System;
+using System.Collections.Generic;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -7,7 +8,7 @@ using UnityEngine.InputSystem;
 public class DialMechanic : MonoBehaviour
 {
     [SerializeField] private float rotationSpeed = 120f;
-    [Range(0.05f,0.5f)]
+    [Range(0.05f, 0.5f)]
     [SerializeField] private float successZoneSize = 0.2f;
     [SerializeField] private bool infiniteTries = true;
     [SerializeField] private bool resetNeedleOnStart = false;
@@ -17,13 +18,27 @@ public class DialMechanic : MonoBehaviour
     public float TargetStartAngle { get; private set; }
     public float TargetEndAngle { get; private set; }
     public float ZoneSizeNormalized => successZoneSize;
-    public KeyCode RequiredKey { get; private set; }
+
+    public int SequenceCount => sequenceKeys.Count;
+    public int CurrentStepIndex { get; private set; }
+    public bool LastSequenceSucceeded { get; private set; }
+    public KeyCode RequiredKey =>
+        CurrentStepIndex >= 0 && CurrentStepIndex < sequenceKeys.Count
+            ? sequenceKeys[CurrentStepIndex]
+            : KeyCode.None;
 
     public event Action OnDialStarted;
+    public event Action OnStepAdvanced;
     public event Action<bool> OnDialCompleted;
 
+    private readonly List<KeyCode> sequenceKeys = new List<KeyCode>();
     private float angleTraveled;
     private float failAngleThreshold;
+
+    public KeyCode GetSequenceKey(int index)
+    {
+        return index >= 0 && index < sequenceKeys.Count ? sequenceKeys[index] : KeyCode.None;
+    }
 
     private void Update()
     {
@@ -39,9 +54,24 @@ public class DialMechanic : MonoBehaviour
             float offsetFromStart = (CurrentAngle - TargetStartAngle + 360f) % 360f;
             bool isSuccess = offsetFromStart <= zoneAngleSpan;
 
-            if (isSuccess || !infiniteTries)
+            if (isSuccess)
             {
-                FinishDial(isSuccess);
+                CurrentStepIndex++;
+                if (CurrentStepIndex >= sequenceKeys.Count)
+                {
+                    FinishDial(true);
+                }
+                else
+                {
+                    PickNextTargetZone();
+                    OnStepAdvanced?.Invoke();
+                }
+                return;
+            }
+
+            if (!infiniteTries)
+            {
+                FinishDial(false);
                 return;
             }
         }
@@ -54,12 +84,35 @@ public class DialMechanic : MonoBehaviour
 
     public void StartDial(KeyCode keyToPress)
     {
-        RequiredKey = keyToPress;
+        StartSequence(new[] { keyToPress });
+    }
+
+    public void StartSequence(IReadOnlyList<KeyCode> keys)
+    {
+        if (keys == null || keys.Count == 0) return;
+
+        sequenceKeys.Clear();
+        for (int i = 0; i < keys.Count; i++)
+        {
+            sequenceKeys.Add(keys[i]);
+        }
+
+        CurrentStepIndex = 0;
+        LastSequenceSucceeded = false;
+
         if (resetNeedleOnStart)
         {
             CurrentAngle = 0f;
         }
 
+        PickNextTargetZone();
+
+        IsActive = true;
+        OnDialStarted?.Invoke();
+    }
+
+    private void PickNextTargetZone()
+    {
         float zoneAngleSpan = successZoneSize * 360f;
         float minLead = 90f;
         float maxLead = Mathf.Max(minLead, 340f - zoneAngleSpan);
@@ -69,14 +122,12 @@ public class DialMechanic : MonoBehaviour
         TargetEndAngle = (TargetStartAngle + zoneAngleSpan) % 360f;
         angleTraveled = 0f;
         failAngleThreshold = leadAngle + zoneAngleSpan;
-
-        IsActive = true;
-        OnDialStarted?.Invoke();
     }
 
     private void FinishDial(bool success)
     {
         IsActive = false;
+        LastSequenceSucceeded = success;
         OnDialCompleted?.Invoke(success);
     }
 

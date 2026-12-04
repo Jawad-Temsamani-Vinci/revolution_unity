@@ -9,7 +9,8 @@ public class DialTester : MonoBehaviour
     [SerializeField] private DialMechanic mechanic;
     [SerializeField] private bool startOnPlay = true;
     [SerializeField] private bool repeatInfinitely = true;
-    [SerializeField] private float delayBetweenQTEs = 0f;
+    [SerializeField] private int sequenceLength = 3;
+    [SerializeField] private float delayBetweenSequences = 0.6f;
 
     private Coroutine nextDialCoroutine;
 
@@ -57,7 +58,7 @@ public class DialTester : MonoBehaviour
 
         // Attend une frame pour laisser DialView.Start() initialiser et cacher le panneau.
         yield return null;
-        TriggerRandomDial();
+        TriggerRandomSequence();
     }
 
     private void Update()
@@ -66,20 +67,27 @@ public class DialTester : MonoBehaviour
 
         if (WasSpacePressedThisFrame())
         {
-            TriggerRandomDial();
+            TriggerRandomSequence();
         }
     }
 
-    public void TriggerRandomDial()
+    public void TriggerRandomSequence()
     {
         if (mechanic == null) return;
-        KeyCode randomArrow = ArrowKeys[Random.Range(0, ArrowKeys.Length)];
-        mechanic.StartDial(randomArrow);
+
+        int count = Mathf.Max(1, sequenceLength);
+        KeyCode[] sequence = new KeyCode[count];
+        for (int i = 0; i < count; i++)
+        {
+            sequence[i] = ArrowKeys[Random.Range(0, ArrowKeys.Length)];
+        }
+
+        mechanic.StartSequence(sequence);
     }
 
     private void HandleDialCompleted(bool success)
     {
-        Debug.Log(success ? "QTE Réussi !" : "QTE Raté !");
+        Debug.Log(success ? "Séquence de 3 QTE réussie !" : "QTE Raté !");
 
         if (repeatInfinitely && gameObject.activeInHierarchy)
         {
@@ -89,9 +97,9 @@ public class DialTester : MonoBehaviour
                 nextDialCoroutine = null;
             }
 
-            if (delayBetweenQTEs <= 0f)
+            if (delayBetweenSequences <= 0f)
             {
-                TriggerRandomDial();
+                TriggerRandomSequence();
             }
             else
             {
@@ -102,11 +110,11 @@ public class DialTester : MonoBehaviour
 
     private IEnumerator TriggerNextAfterDelay()
     {
-        yield return new WaitForSeconds(delayBetweenQTEs);
+        yield return new WaitForSeconds(delayBetweenSequences);
         nextDialCoroutine = null;
         if (mechanic != null && !mechanic.IsActive)
         {
-            TriggerRandomDial();
+            TriggerRandomSequence();
         }
     }
 

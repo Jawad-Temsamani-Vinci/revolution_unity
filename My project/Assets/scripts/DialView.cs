@@ -12,10 +12,17 @@ public class DialView : MonoBehaviour
     [SerializeField] private TextMeshProUGUI keyText;
     [SerializeField] private bool hideOnComplete = false;
 
+    [Header("Pancarte (séquence d'inputs)")]
+    [SerializeField] private Image[] inputSlots;
+    [SerializeField] private Sprite arrowSprite;
+    [SerializeField] private Sprite validatedSprite;
+    [SerializeField] private float activeSlotScale = 1.15f;
+
     private void Start()
     {
-        mechanic.OnDialStarted += ShowDial;
-        mechanic.OnDialCompleted += HideDial;
+        mechanic.OnDialStarted += RefreshDial;
+        mechanic.OnStepAdvanced += RefreshDial;
+        mechanic.OnDialCompleted += HandleDialCompleted;
         visualRoot.SetActive(false);
     }
 
@@ -24,15 +31,18 @@ public class DialView : MonoBehaviour
         // Toujours se désabonner des événements pour éviter les fuites de mémoire
         if (mechanic != null)
         {
-            mechanic.OnDialStarted -= ShowDial;
-            mechanic.OnDialCompleted -= HideDial;
+            mechanic.OnDialStarted -= RefreshDial;
+            mechanic.OnStepAdvanced -= RefreshDial;
+            mechanic.OnDialCompleted -= HandleDialCompleted;
         }
     }
 
-    private void ShowDial()
+    private void RefreshDial()
     {
-        // On utilise la nouvelle méthode pour afficher la flèche
-        keyText.text = GetArrowSymbol(mechanic.RequiredKey);
+        if (keyText != null)
+        {
+            keyText.text = GetArrowSymbol(mechanic.RequiredKey);
+        }
 
         successZoneImage.fillAmount = mechanic.ZoneSizeNormalized;
         successZoneImage.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -mechanic.TargetStartAngle);
@@ -49,8 +59,45 @@ public class DialView : MonoBehaviour
             visual.localRotation = Quaternion.Euler(0f, 0f, mechanic.TargetStartAngle);
         }
 
+        RefreshInputSlots();
+
         needlePivot.localRotation = Quaternion.Euler(0f, 0f, -mechanic.CurrentAngle);
         visualRoot.SetActive(true);
+    }
+
+    private void RefreshInputSlots()
+    {
+        if (inputSlots == null || inputSlots.Length == 0) return;
+
+        for (int i = 0; i < inputSlots.Length; i++)
+        {
+            Image slot = inputSlots[i];
+            if (slot == null) continue;
+
+            if (i >= mechanic.SequenceCount)
+            {
+                slot.gameObject.SetActive(false);
+                continue;
+            }
+
+            slot.gameObject.SetActive(true);
+            slot.preserveAspect = true;
+
+            bool isValidated = i < mechanic.CurrentStepIndex || (!mechanic.IsActive && mechanic.LastSequenceSucceeded);
+            if (isValidated && validatedSprite != null)
+            {
+                slot.sprite = validatedSprite;
+                slot.rectTransform.localRotation = Quaternion.identity;
+                slot.rectTransform.localScale = Vector3.one;
+            }
+            else if (arrowSprite != null)
+            {
+                slot.sprite = arrowSprite;
+                slot.rectTransform.localRotation = Quaternion.Euler(0f, 0f, GetArrowRotationZ(mechanic.GetSequenceKey(i)));
+                bool isCurrent = mechanic.IsActive && i == mechanic.CurrentStepIndex;
+                slot.rectTransform.localScale = isCurrent ? Vector3.one * activeSlotScale : Vector3.one;
+            }
+        }
     }
 
     private void Update()
@@ -59,15 +106,28 @@ public class DialView : MonoBehaviour
         needlePivot.localRotation = Quaternion.Euler(0f, 0f, -mechanic.CurrentAngle);
     }
 
-    private void HideDial(bool success)
+    private void HandleDialCompleted(bool success)
     {
+        RefreshInputSlots();
+
         if (hideOnComplete)
         {
             visualRoot.SetActive(false);
         }
     }
 
-    // La méthode est bien placée à l'intérieur de la classe DialView
+    private static float GetArrowRotationZ(KeyCode key)
+    {
+        switch (key)
+        {
+            case KeyCode.UpArrow: return 0f;
+            case KeyCode.RightArrow: return -90f;
+            case KeyCode.DownArrow: return 180f;
+            case KeyCode.LeftArrow: return 90f;
+            default: return 0f;
+        }
+    }
+
     private string GetArrowSymbol(KeyCode key)
     {
         switch (key)
