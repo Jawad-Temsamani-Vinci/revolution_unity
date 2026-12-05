@@ -1,0 +1,3 @@
+interface rpg donc ennemie au dessus et interface du joueur en dessous.
+dans l'interface du joueur une dial est affiché avec une aiguille qui indique ou elle est dans la dial et au milieu de la dial il y a la touche ou on doit appuyé (gauche, droite, haut, bas).
+Selon la précision ou on fait l'input on fait plus ou moins de damage au monstre. 
