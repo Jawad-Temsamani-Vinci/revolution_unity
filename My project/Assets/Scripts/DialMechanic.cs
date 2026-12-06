@@ -1,151 +1,99 @@
-using UnityEngine;
 using System;
 using System.Collections.Generic;
-#if ENABLE_INPUT_SYSTEM
+using UnityEngine;
 using UnityEngine.InputSystem;
-#endif
 
+// La logique du cadran : une aiguille tourne, et il faut appuyer sur la bonne flèche
+// quand l'aiguille est dans la zone rouge. Une séquence = plusieurs flèches à la suite.
 public class DialMechanic : MonoBehaviour
 {
-    [SerializeField] private float rotationSpeed = 120f;
-    [Range(0.05f, 0.5f)]
-    [SerializeField] private float successZoneSize = 0.2f;
-    [SerializeField] private bool infiniteTries = true;
-    [SerializeField] private bool resetNeedleOnStart = false;
+    [SerializeField] float rotationSpeed = 120f;     // vitesse de l'aiguille (degrés par seconde)
+    [SerializeField] float successZoneSize = 0.2f;   // taille de la zone (0.2 = 20 % du cercle)
 
-    public bool IsActive { get; private set; }
-    public float CurrentAngle { get; private set; }
-    public float TargetStartAngle { get; private set; }
-    public float TargetEndAngle { get; private set; }
-    public float ZoneSizeNormalized => successZoneSize;
+    public bool IsActive;            // vrai pendant une séquence
+    public float CurrentAngle;       // angle de l'aiguille
+    public float TargetStartAngle;   // angle où commence la zone rouge
+    public float ZoneSize;           // copie de successZoneSize pour l'affichage
+    public bool Succeeded;           // la dernière séquence a-t-elle été réussie ?
+    public int CurrentStep;          // numéro de la flèche en cours (0 = la première)
+    public List<Key> Sequence = new List<Key>();   // les flèches à faire
 
-    public int SequenceCount => sequenceKeys.Count;
-    public int CurrentStepIndex { get; private set; }
-    public bool LastSequenceSucceeded { get; private set; }
-    public KeyCode RequiredKey =>
-        CurrentStepIndex >= 0 && CurrentStepIndex < sequenceKeys.Count
-            ? sequenceKeys[CurrentStepIndex]
-            : KeyCode.None;
+    // Les "événements" : ils préviennent les autres scripts (affichage, combat)
+    public event Action OnDialStarted;          // une séquence commence
+    public event Action OnStepAdvanced;         // une flèche est réussie
+    public event Action<bool> OnDialCompleted;  // la séquence est finie (true = réussie)
 
-    public event Action OnDialStarted;
-    public event Action OnStepAdvanced;
-    public event Action<bool> OnDialCompleted;
+    float angleTraveled;   // angle parcouru depuis la dernière zone
+    float failAngle;       // si l'aiguille dépasse cet angle, la zone est ratée
 
-    private readonly List<KeyCode> sequenceKeys = new List<KeyCode>();
-    private float angleTraveled;
-    private float failAngleThreshold;
-
-    public KeyCode GetSequenceKey(int index)
+    // Lance une nouvelle séquence de flèches
+    public void StartSequence(List<Key> keys)
     {
-        return index >= 0 && index < sequenceKeys.Count ? sequenceKeys[index] : KeyCode.None;
-    }
-
-    private void Update()
-    {
-        if (!IsActive) return;
-
-        float delta = rotationSpeed * Time.deltaTime;
-        CurrentAngle = (CurrentAngle + delta) % 360f;
-        angleTraveled += delta;
-
-        if (WasKeyPressedThisFrame(RequiredKey))
-        {
-            float zoneAngleSpan = successZoneSize * 360f;
-            float offsetFromStart = (CurrentAngle - TargetStartAngle + 360f) % 360f;
-            bool isSuccess = offsetFromStart <= zoneAngleSpan;
-
-            if (isSuccess)
-            {
-                CurrentStepIndex++;
-                if (CurrentStepIndex >= sequenceKeys.Count)
-                {
-                    FinishDial(true);
-                }
-                else
-                {
-                    PickNextTargetZone();
-                    OnStepAdvanced?.Invoke();
-                }
-                return;
-            }
-
-            if (!infiniteTries)
-            {
-                FinishDial(false);
-                return;
-            }
-        }
-
-        if (!infiniteTries && angleTraveled > failAngleThreshold)
-        {
-            FinishDial(false);
-        }
-    }
-
-    public void StartDial(KeyCode keyToPress)
-    {
-        StartSequence(new[] { keyToPress });
-    }
-
-    public void StartSequence(IReadOnlyList<KeyCode> keys)
-    {
-        if (keys == null || keys.Count == 0) return;
-
-        sequenceKeys.Clear();
-        for (int i = 0; i < keys.Count; i++)
-        {
-            sequenceKeys.Add(keys[i]);
-        }
-
-        CurrentStepIndex = 0;
-        LastSequenceSucceeded = false;
-
-        if (resetNeedleOnStart)
-        {
-            CurrentAngle = 0f;
-        }
-
-        PickNextTargetZone();
-
+        Sequence = keys;
+        CurrentStep = 0;
+        Succeeded = false;
+        ZoneSize = successZoneSize;
+        PickNextZone();
         IsActive = true;
         OnDialStarted?.Invoke();
     }
 
-    private void PickNextTargetZone()
+    void Update()
     {
-        float zoneAngleSpan = successZoneSize * 360f;
-        float minLead = 90f;
-        float maxLead = Mathf.Max(minLead, 340f - zoneAngleSpan);
-        float leadAngle = UnityEngine.Random.Range(minLead, maxLead);
+        if (!IsActive) return;
 
-        TargetStartAngle = (CurrentAngle + leadAngle) % 360f;
-        TargetEndAngle = (TargetStartAngle + zoneAngleSpan) % 360f;
-        angleTraveled = 0f;
-        failAngleThreshold = leadAngle + zoneAngleSpan;
+        // 1) L'aiguille avance
+        float delta = rotationSpeed * Time.deltaTime;
+        CurrentAngle = (CurrentAngle + delta) % 360f;
+        angleTraveled += delta;
+
+        // 2) Le joueur appuie sur la flèche demandée
+        Key touche = Sequence[CurrentStep];
+        if (Keyboard.current[touche].wasPressedThisFrame)
+        {
+            // distance entre l'aiguille et le début de la zone
+            float distance = (CurrentAngle - TargetStartAngle + 360f) % 360f;
+            bool dansLaZone = distance <= successZoneSize * 360f;
+
+            if (!dansLaZone)
+            {
+                Finish(false);                    // raté
+            }
+            else
+            {
+                CurrentStep += 1;
+                if (CurrentStep >= Sequence.Count)
+                {
+                    Finish(true);                 // toutes les flèches sont réussies
+                }
+                else
+                {
+                    PickNextZone();               // flèche suivante
+                    OnStepAdvanced?.Invoke();
+                }
+            }
+            return;
+        }
+
+        // 3) L'aiguille a dépassé la zone sans qu'on appuie : raté
+        if (angleTraveled > failAngle) Finish(false);
     }
 
-    private void FinishDial(bool success)
+    // Place la zone rouge au hasard, un peu plus loin devant l'aiguille
+    void PickNextZone()
+    {
+        float zoneAngle = successZoneSize * 360f;
+        float avance = UnityEngine.Random.Range(90f, 340f - zoneAngle);
+
+        TargetStartAngle = (CurrentAngle + avance) % 360f;
+        angleTraveled = 0f;
+        failAngle = avance + zoneAngle;
+    }
+
+    void Finish(bool reussie)
     {
         IsActive = false;
-        LastSequenceSucceeded = success;
-        OnDialCompleted?.Invoke(success);
-    }
-
-    private static bool WasKeyPressedThisFrame(KeyCode key)
-    {
-#if ENABLE_INPUT_SYSTEM
-        if (Keyboard.current == null) return false;
-        return key switch
-        {
-            KeyCode.UpArrow => Keyboard.current.upArrowKey.wasPressedThisFrame,
-            KeyCode.DownArrow => Keyboard.current.downArrowKey.wasPressedThisFrame,
-            KeyCode.LeftArrow => Keyboard.current.leftArrowKey.wasPressedThisFrame,
-            KeyCode.RightArrow => Keyboard.current.rightArrowKey.wasPressedThisFrame,
-            KeyCode.Space => Keyboard.current.spaceKey.wasPressedThisFrame,
-            _ => false
-        };
-#else
-        return Input.GetKeyDown(key);
-#endif
+        Succeeded = reussie;
+        OnDialCompleted?.Invoke(reussie);
     }
 }

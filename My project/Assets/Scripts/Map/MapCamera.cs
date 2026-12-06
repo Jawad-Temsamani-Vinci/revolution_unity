@@ -1,52 +1,35 @@
 using UnityEngine;
 
-/// <summary>
-/// Caméra de la carte : suit le joueur en douceur sans montrer l'extérieur de la map.
-/// À mettre sur la Main Camera (orthographique).
-/// </summary>
-[RequireComponent(typeof(Camera))]
+// La caméra de la carte : elle suit le joueur en douceur, sans montrer l'extérieur de la carte.
 public class MapCamera : MonoBehaviour
 {
-    [SerializeField] Transform target;
-    [SerializeField] float smoothness = 6f;
+    [SerializeField] Transform target;       // le joueur
+    [SerializeField] float smoothness = 6f;  // plus c'est grand, plus la caméra suit vite
 
-    [Header("Limites de la map (coin bas-gauche / haut-droit)")]
+    [Header("Limites de la carte (coin bas-gauche / haut-droit)")]
     [SerializeField] Vector2 minBounds = new Vector2(-20f, -12f);
     [SerializeField] Vector2 maxBounds = new Vector2(20f, 12f);
 
-    Camera cam;
-
-    void Awake() => cam = GetComponent<Camera>();
-
     void Start()
     {
-        if (target != null) transform.position = Clamp(target.position);
+        transform.position = PositionVoulue();   // au départ, directement sur le joueur
     }
 
     void LateUpdate()
     {
-        if (target == null) return;
-        Vector3 wanted = Clamp(target.position);
-        transform.position = Vector3.Lerp(transform.position, wanted, 1f - Mathf.Exp(-smoothness * Time.deltaTime));
+        // La caméra se rapproche un peu de la position voulue à chaque image
+        transform.position = Vector3.Lerp(transform.position, PositionVoulue(), smoothness * Time.deltaTime);
     }
 
-    Vector3 Clamp(Vector3 p)
+    // La position du joueur, limitée pour que la caméra reste dans la carte
+    Vector3 PositionVoulue()
     {
-        float halfH = cam.orthographicSize;
-        float halfW = halfH * cam.aspect;
+        Camera cam = GetComponent<Camera>();
+        float demiHauteur = cam.orthographicSize;        // moitié de la hauteur visible
+        float demiLargeur = demiHauteur * cam.aspect;    // moitié de la largeur visible
 
-        float x = ClampAxis(p.x, minBounds.x + halfW, maxBounds.x - halfW);
-        float y = ClampAxis(p.y, minBounds.y + halfH, maxBounds.y - halfH);
+        float x = Mathf.Clamp(target.position.x, minBounds.x + demiLargeur, maxBounds.x - demiLargeur);
+        float y = Mathf.Clamp(target.position.y, minBounds.y + demiHauteur, maxBounds.y - demiHauteur);
         return new Vector3(x, y, transform.position.z);
-    }
-
-    // Si la map est plus petite que l'écran sur un axe, on centre.
-    static float ClampAxis(float v, float min, float max) => min > max ? (min + max) / 2f : Mathf.Clamp(v, min, max);
-
-    void OnDrawGizmosSelected()
-    {
-        Gizmos.color = Color.yellow;
-        Vector3 center = (minBounds + maxBounds) / 2f;
-        Gizmos.DrawWireCube(center, maxBounds - minBounds);
     }
 }

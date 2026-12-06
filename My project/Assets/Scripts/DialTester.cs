@@ -1,129 +1,43 @@
-using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
-#if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
-#endif
 
+// Lance des séquences de flèches au hasard, l'une après l'autre.
 public class DialTester : MonoBehaviour
 {
-    [SerializeField] private DialMechanic mechanic;
-    [SerializeField] private bool startOnPlay = true;
-    [SerializeField] private bool repeatInfinitely = true;
-    [SerializeField] private int sequenceLength = 3;
-    [SerializeField] private float delayBetweenSequences = 0.6f;
+    [SerializeField] int sequenceLength = 3;                 // nombre de flèches par séquence
+    [SerializeField] float delayBetweenSequences = 0.6f;     // pause entre deux séquences
 
-    private Coroutine nextDialCoroutine;
+    DialMechanic mechanic;
 
-    private static readonly KeyCode[] ArrowKeys =
+    void Start()
     {
-        KeyCode.UpArrow,
-        KeyCode.DownArrow,
-        KeyCode.LeftArrow,
-        KeyCode.RightArrow
-    };
-
-    private void Awake()
-    {
-        if (mechanic == null)
-        {
-            mechanic = GetComponent<DialMechanic>();
-        }
+        mechanic = GetComponent<DialMechanic>();
+        mechanic.OnDialCompleted += SequenceFinie;
+        Invoke("NouvelleSequence", 0.1f);   // première séquence juste après le démarrage
     }
 
-    private void OnEnable()
+    void SequenceFinie(bool reussie)
     {
-        if (mechanic != null)
-        {
-            mechanic.OnDialCompleted += HandleDialCompleted;
-        }
+        // On relance seulement si le cadran est encore actif (le niveau n'est pas fini)
+        if (gameObject.activeInHierarchy) Invoke("NouvelleSequence", delayBetweenSequences);
     }
 
-    private void OnDisable()
+    void NouvelleSequence()
     {
-        if (mechanic != null)
+        Key[] fleches = { Key.UpArrow, Key.DownArrow, Key.LeftArrow, Key.RightArrow };
+
+        List<Key> sequence = new List<Key>();
+        for (int i = 0; i < sequenceLength; i++)
         {
-            mechanic.OnDialCompleted -= HandleDialCompleted;
+            sequence.Add(fleches[Random.Range(0, 4)]);
         }
-
-        if (nextDialCoroutine != null)
-        {
-            StopCoroutine(nextDialCoroutine);
-            nextDialCoroutine = null;
-        }
-    }
-
-    private IEnumerator Start()
-    {
-        if (!startOnPlay) yield break;
-
-        // Attend une frame pour laisser DialView.Start() initialiser et cacher le panneau.
-        yield return null;
-        TriggerRandomSequence();
-    }
-
-    private void Update()
-    {
-        if (mechanic == null || mechanic.IsActive) return;
-
-        if (WasSpacePressedThisFrame())
-        {
-            TriggerRandomSequence();
-        }
-    }
-
-    public void TriggerRandomSequence()
-    {
-        if (mechanic == null) return;
-
-        int count = Mathf.Max(1, sequenceLength);
-        KeyCode[] sequence = new KeyCode[count];
-        for (int i = 0; i < count; i++)
-        {
-            sequence[i] = ArrowKeys[Random.Range(0, ArrowKeys.Length)];
-        }
-
         mechanic.StartSequence(sequence);
     }
 
-    private void HandleDialCompleted(bool success)
+    // Quand le cadran est désactivé (fin du niveau), on annule la séquence prévue
+    void OnDisable()
     {
-        Debug.Log(success ? "Séquence de 3 QTE réussie !" : "QTE Raté !");
-
-        if (repeatInfinitely && gameObject.activeInHierarchy)
-        {
-            if (nextDialCoroutine != null)
-            {
-                StopCoroutine(nextDialCoroutine);
-                nextDialCoroutine = null;
-            }
-
-            if (delayBetweenSequences <= 0f)
-            {
-                TriggerRandomSequence();
-            }
-            else
-            {
-                nextDialCoroutine = StartCoroutine(TriggerNextAfterDelay());
-            }
-        }
-    }
-
-    private IEnumerator TriggerNextAfterDelay()
-    {
-        yield return new WaitForSeconds(delayBetweenSequences);
-        nextDialCoroutine = null;
-        if (mechanic != null && !mechanic.IsActive)
-        {
-            TriggerRandomSequence();
-        }
-    }
-
-    private static bool WasSpacePressedThisFrame()
-    {
-#if ENABLE_INPUT_SYSTEM
-        return Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame;
-#else
-        return Input.GetKeyDown(KeyCode.Space);
-#endif
+        CancelInvoke();
     }
 }

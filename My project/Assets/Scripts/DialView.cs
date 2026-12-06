@@ -1,142 +1,91 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
-using TMPro;
 
+// L'affichage du cadran : il lit les valeurs de DialMechanic et les montre à l'écran.
 public class DialView : MonoBehaviour
 {
-    [SerializeField] private DialMechanic mechanic; // Référence vers votre script
-    [SerializeField] private GameObject visualRoot;
-    [SerializeField] private RectTransform needlePivot;
-    [SerializeField] private Image successZoneImage;
-    [SerializeField] private RectTransform successZoneVisual;
-    [SerializeField] private TextMeshProUGUI keyText;
-    [SerializeField] private bool hideOnComplete = false;
+    [SerializeField] DialMechanic mechanic;
+    [SerializeField] GameObject visualRoot;            // tout le cadran
+    [SerializeField] RectTransform needlePivot;        // l'aiguille
+    [SerializeField] Image successZoneImage;           // le masque qui découpe la zone rouge
+    [SerializeField] RectTransform successZoneVisual;  // l'image rouge dans le masque
 
-    [Header("Pancarte (séquence d'inputs)")]
-    [SerializeField] private Image[] inputSlots;
-    [SerializeField] private Sprite arrowSprite;
-    [SerializeField] private Sprite validatedSprite;
-    [SerializeField] private float activeSlotScale = 1.15f;
+    [Header("Pancarte (les flèches de la séquence)")]
+    [SerializeField] Image[] inputSlots;
+    [SerializeField] Sprite arrowSprite;
+    [SerializeField] Sprite validatedSprite;
+    [SerializeField] float activeSlotScale = 1.15f;
 
-    private void Start()
+    void Start()
     {
-        mechanic.OnDialStarted += RefreshDial;
-        mechanic.OnStepAdvanced += RefreshDial;
-        mechanic.OnDialCompleted += HandleDialCompleted;
-        visualRoot.SetActive(false);
+        // On s'abonne aux événements du cadran
+        mechanic.OnDialStarted += Refresh;
+        mechanic.OnStepAdvanced += Refresh;
+        mechanic.OnDialCompleted += SequenceFinie;
+        visualRoot.SetActive(false);   // caché tant qu'aucune séquence n'a commencé
     }
 
-    private void OnDestroy()
+    void Update()
     {
-        // Toujours se désabonner des événements pour éviter les fuites de mémoire
-        if (mechanic != null)
-        {
-            mechanic.OnDialStarted -= RefreshDial;
-            mechanic.OnStepAdvanced -= RefreshDial;
-            mechanic.OnDialCompleted -= HandleDialCompleted;
-        }
+        // L'aiguille suit l'angle calculé par DialMechanic
+        needlePivot.localEulerAngles = new Vector3(0, 0, -mechanic.CurrentAngle);
     }
 
-    private void RefreshDial()
+    void SequenceFinie(bool reussie)
     {
-        if (keyText != null)
-        {
-            keyText.text = GetArrowSymbol(mechanic.RequiredKey);
-        }
+        RefreshSlots();
+    }
 
-        successZoneImage.fillAmount = mechanic.ZoneSizeNormalized;
-        successZoneImage.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -mechanic.TargetStartAngle);
-
-        // Si successZoneImage sert de Mask, on contre-pivote le visuel enfant pour qu'il reste calé sur le contour
-        RectTransform visual = successZoneVisual != null
-            ? successZoneVisual
-            : (successZoneImage.GetComponent<Mask>() != null && successZoneImage.transform.childCount > 0
-                ? successZoneImage.transform.GetChild(0) as RectTransform
-                : null);
-
-        if (visual != null)
-        {
-            visual.localRotation = Quaternion.Euler(0f, 0f, mechanic.TargetStartAngle);
-        }
-
-        RefreshInputSlots();
-
-        needlePivot.localRotation = Quaternion.Euler(0f, 0f, -mechanic.CurrentAngle);
+    void Refresh()
+    {
         visualRoot.SetActive(true);
+
+        // La zone rouge : on règle sa taille et on la tourne au bon endroit
+        successZoneImage.fillAmount = mechanic.ZoneSize;
+        successZoneImage.rectTransform.localEulerAngles = new Vector3(0, 0, -mechanic.TargetStartAngle);
+        // l'image dans le masque tourne dans l'autre sens pour rester droite
+        successZoneVisual.localEulerAngles = new Vector3(0, 0, mechanic.TargetStartAngle);
+
+        RefreshSlots();
     }
 
-    private void RefreshInputSlots()
+    // Met à jour les flèches de la pancarte
+    void RefreshSlots()
     {
-        if (inputSlots == null || inputSlots.Length == 0) return;
-
         for (int i = 0; i < inputSlots.Length; i++)
         {
             Image slot = inputSlots[i];
-            if (slot == null) continue;
-
-            if (i >= mechanic.SequenceCount)
-            {
-                slot.gameObject.SetActive(false);
-                continue;
-            }
-
-            slot.gameObject.SetActive(true);
             slot.preserveAspect = true;
 
-            bool isValidated = i < mechanic.CurrentStepIndex || (!mechanic.IsActive && mechanic.LastSequenceSucceeded);
-            if (isValidated && validatedSprite != null)
+            bool utilise = i < mechanic.Sequence.Count;
+            slot.gameObject.SetActive(utilise);
+            if (!utilise) continue;
+
+            bool validee = i < mechanic.CurrentStep || mechanic.Succeeded;
+            bool enCours = mechanic.IsActive && i == mechanic.CurrentStep;
+
+            if (validee)
             {
                 slot.sprite = validatedSprite;
-                slot.rectTransform.localRotation = Quaternion.identity;
+                slot.rectTransform.localEulerAngles = Vector3.zero;
                 slot.rectTransform.localScale = Vector3.one;
             }
-            else if (arrowSprite != null)
+            else
             {
                 slot.sprite = arrowSprite;
-                slot.rectTransform.localRotation = Quaternion.Euler(0f, 0f, GetArrowRotationZ(mechanic.GetSequenceKey(i)));
-                bool isCurrent = mechanic.IsActive && i == mechanic.CurrentStepIndex;
-                slot.rectTransform.localScale = isCurrent ? Vector3.one * activeSlotScale : Vector3.one;
+                slot.rectTransform.localEulerAngles = new Vector3(0, 0, AngleDeLaFleche(mechanic.Sequence[i]));
+                slot.rectTransform.localScale = enCours ? Vector3.one * activeSlotScale : Vector3.one;
             }
         }
     }
 
-    private void Update()
+    // L'image de la flèche pointe vers le haut : on la tourne selon la touche
+    float AngleDeLaFleche(Key touche)
     {
-        if (!mechanic.IsActive) return;
-        needlePivot.localRotation = Quaternion.Euler(0f, 0f, -mechanic.CurrentAngle);
-    }
-
-    private void HandleDialCompleted(bool success)
-    {
-        RefreshInputSlots();
-
-        if (hideOnComplete)
-        {
-            visualRoot.SetActive(false);
-        }
-    }
-
-    private static float GetArrowRotationZ(KeyCode key)
-    {
-        switch (key)
-        {
-            case KeyCode.UpArrow: return 0f;
-            case KeyCode.RightArrow: return -90f;
-            case KeyCode.DownArrow: return 180f;
-            case KeyCode.LeftArrow: return 90f;
-            default: return 0f;
-        }
-    }
-
-    private string GetArrowSymbol(KeyCode key)
-    {
-        switch (key)
-        {
-            case KeyCode.UpArrow: return "↑";
-            case KeyCode.DownArrow: return "↓";
-            case KeyCode.LeftArrow: return "←";
-            case KeyCode.RightArrow: return "→";
-            default: return key.ToString();
-        }
+        if (touche == Key.RightArrow) return -90;
+        if (touche == Key.DownArrow) return 180;
+        if (touche == Key.LeftArrow) return 90;
+        return 0;
     }
 }

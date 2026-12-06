@@ -1,42 +1,30 @@
 using UnityEngine;
 
+// La progression du joueur : quel niveau est débloqué, lequel est terminé.
+// PlayerPrefs enregistre les valeurs sur le disque : elles restent quand on relance le jeu.
 public static class GameProgress
 {
     public const int LevelCount = 3;
 
+    // Le plus grand niveau débloqué (1 au début)
     public static int UnlockedLevel => PlayerPrefs.GetInt("UnlockedLevel", 1);
 
     public static bool IsUnlocked(int level)
     {
-        return level >= 1 && level <= LevelCount && level <= UnlockedLevel;
+        return level <= UnlockedLevel;
     }
 
     public static bool IsCompleted(int level)
     {
-        if (level < 1 || level > LevelCount)
-        {
-            return false;
-        }
-
-        return level < UnlockedLevel ||
-            (level == LevelCount && PlayerPrefs.GetInt("Level3Completed", 0) == 1);
+        // Le dernier niveau ne débloque rien : on retient à part s'il est terminé
+        if (level == LevelCount) return PlayerPrefs.GetInt("Level3Completed", 0) == 1;
+        return level < UnlockedLevel;
     }
 
     public static void CompleteLevel(int level)
     {
-        if (level < 1 || level > LevelCount || !IsUnlocked(level))
-        {
-            return;
-        }
-
-        int nextUnlockedLevel = Mathf.Min(LevelCount, level + 1);
-        int currentUnlockedLevel = Mathf.Min(UnlockedLevel, LevelCount);
-        PlayerPrefs.SetInt("UnlockedLevel", Mathf.Max(currentUnlockedLevel, nextUnlockedLevel));
-        if (level == LevelCount)
-        {
-            PlayerPrefs.SetInt("Level3Completed", 1);
-        }
-
+        if (level == LevelCount) PlayerPrefs.SetInt("Level3Completed", 1);
+        else if (level + 1 > UnlockedLevel) PlayerPrefs.SetInt("UnlockedLevel", level + 1);
         PlayerPrefs.Save();
     }
 
