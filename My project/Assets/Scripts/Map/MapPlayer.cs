@@ -6,11 +6,27 @@ using UnityEngine.InputSystem;
 // Il a le tag "Player" pour que les boules de niveau (LevelNode) le détectent.
 public class MapPlayer : MonoBehaviour
 {
+    public static Vector3? savedReturnPosition;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetReturnPosition()
+    {
+        savedReturnPosition = null;
+    }
+
     [SerializeField] float moveSpeed = 5f;
     [SerializeField] SpriteRenderer spriteRenderer;
 
     Rigidbody2D body;
     Vector2 direction;
+
+    void Awake()
+    {
+        if (savedReturnPosition.HasValue)
+        {
+            transform.position = savedReturnPosition.Value;
+        }
+    }
 
     void Start()
     {

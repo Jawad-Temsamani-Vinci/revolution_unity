@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -17,6 +18,10 @@ public class DialView : MonoBehaviour
     [SerializeField] Sprite validatedSprite;
     [SerializeField] float activeSlotScale = 1.15f;
 
+    [Header("Timer de l'input")]
+    [SerializeField] TMP_Text timerText;               // optionnel : ex. "2.4s"
+    [SerializeField] Image timerBarFill;               // optionnel : barre Filled (0..1)
+
     void Start()
     {
         // On s'abonne aux événements du cadran
@@ -30,6 +35,20 @@ public class DialView : MonoBehaviour
     {
         // L'aiguille suit l'angle calculé par DialMechanic
         needlePivot.localEulerAngles = new Vector3(0, 0, -mechanic.CurrentAngle);
+        UpdateTimerUI();
+    }
+
+    void UpdateTimerUI()
+    {
+        if (timerText != null)
+        {
+            timerText.text = mechanic.IsActive ? $"{mechanic.RemainingTime:0.0}s" : "0.0s";
+        }
+
+        if (timerBarFill != null)
+        {
+            timerBarFill.fillAmount = mechanic.TimerNormalized;
+        }
     }
 
     void SequenceFinie(bool reussie)

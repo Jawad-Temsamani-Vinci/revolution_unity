@@ -12,6 +12,7 @@ public class LevelNode : MonoBehaviour
     [SerializeField] TextMesh levelNumberText;   // le numéro sur la boule
 
     bool joueurDessus = false;
+    Transform joueurTransform;
     Vector3 tailleDepart;
 
     void Start()
@@ -30,6 +31,9 @@ public class LevelNode : MonoBehaviour
 
         if (peutEntrer && (ToucheEntrer() || ClicSurLaBoule()))
         {
+            MapPlayer.savedReturnPosition = joueurTransform != null
+                ? joueurTransform.position
+                : transform.position;
             Combat.niveau = levelNumber;          // le combat saura quel niveau jouer
             SceneManager.LoadScene("interface");  // la scène de combat
         }
@@ -41,6 +45,7 @@ public class LevelNode : MonoBehaviour
         if (other.CompareTag("Player"))
         {
             joueurDessus = true;
+            joueurTransform = other.transform;
             RefreshVisuals();
         }
     }
