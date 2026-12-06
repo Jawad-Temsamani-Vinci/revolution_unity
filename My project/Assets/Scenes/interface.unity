@@ -656,7 +656,8 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d5806feab838b8c40928d404d9508d15, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::DemoGraphismes
+  m_EditorClassIdentifier: Assembly-CSharp::Combat
+  cadran: {fileID: 1700000003}
   joueur: {fileID: 2041157567}
   boss: {fileID: 952657611}
   vieBoss: {fileID: 270497222}
@@ -3254,6 +3255,10 @@ PrefabInstance:
       propertyPath: m_LocalScale.y
       value: 0.5
       objectReference: {fileID: 0}
+    - target: {fileID: 4034435777202732517, guid: fff1d85dcef5bc44e8fb24dab98ba007, type: 3}
+      propertyPath: infiniteTries
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -3264,3 +3269,14 @@ RectTransform:
   m_CorrespondingSourceObject: {fileID: 2318072919152938692, guid: fff1d85dcef5bc44e8fb24dab98ba007, type: 3}
   m_PrefabInstance: {fileID: 1700000001}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &1700000003 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 4034435777202732517, guid: fff1d85dcef5bc44e8fb24dab98ba007, type: 3}
+  m_PrefabInstance: {fileID: 1700000001}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3d5c110470c0e6e46bb9a960368ee2fb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
